@@ -23,3 +23,28 @@ class ResidualDenseBlock(nn.Module):
 
 
 class RRDB(nn.Module):
+    def __init__(self, nf, gc=32):
+        super().__init__()
+        self.rdb1 = ResidualDenseBlock(nf, gc)
+        self.rdb2 = ResidualDenseBlock(nf, gc)
+        self.rdb3 = ResidualDenseBlock(nf, gc)
+
+    def forward(self, x):
+        return self.rdb3(self.rdb2(self.rdb1(x))) * 0.2 + x
+
+
+class RRDBNet(nn.Module):
+    # Generator from ESRGAN (Wang et al. ECCV 2018).
+    # Width configurable via num_feat (64 standard, 96 for wider variant).
+    def __init__(self, num_feat=64, num_block=23, num_grow_ch=32, scale=4):
+        super().__init__()
+        self.scale = scale
+        self.num_feat = num_feat
+        self.conv_first = nn.Conv2d(3, num_feat, 3, 1, 1)
+        self.body = nn.Sequential(*[
+            RRDB(num_feat, num_grow_ch) for _ in range(num_block)
+        ])
+        self.conv_body = nn.Conv2d(num_feat, num_feat, 3, 1, 1)
+        self.conv_up1  = nn.Conv2d(num_feat, num_feat * 4, 3, 1, 1)
+        self.conv_up2  = nn.Conv2d(num_feat, num_feat * 4, 3, 1, 1)
+        self.pixel_shuffle = nn.PixelShuffle(2)
