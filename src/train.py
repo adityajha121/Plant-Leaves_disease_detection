@@ -36,3 +36,41 @@ def parse_args():
     p.add_argument("--log_every",     type=int, default=200)
 
     return p.parse_args()
+
+
+def main():
+    args = parse_args()
+    set_seed(args.seed)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    torch.backends.cudnn.benchmark = True
+
+    # Data
+    train_ds = PairedSRDataset(
+        lr_dir=os.path.join(args.data_dir, "train_Low_Resolution"),
+        hr_dir=os.path.join(args.data_dir, "train_High_Resolution"),
+        augment=True,
+        rgb_perm_prob=args.rgb_perm_prob,
+    )
+    train_loader = DataLoader(
+        train_ds,
+        batch_size=args.batch_size,
+        shuffle=True,
+        num_workers=args.num_workers,
+        pin_memory=True,
+        drop_last=True,
+        persistent_workers=(args.num_workers > 0),
+    )
+    print(f"Training pairs: {len(train_ds)}")
+
+    # Model
+    model = RRDBNet(
+        num_feat=args.num_feat,
+        num_block=args.num_block,
+        num_grow_ch=args.num_grow_ch,
+    ).to(device)
+    n_params = sum(p.numel() for p in model.parameters())
+    print(f"Model: RRDBNet(num_feat={args.num_feat}) params: {n_params / 1e6:.2f}M")
+
+    # Optimizer, loss, EMA
+    optimizer = torch.optim.Adam(
