@@ -26,3 +26,19 @@ class EMA:
         self.max_decay = max_decay
         self.step = 0
         self.shadow = {
+            k: v.detach().clone()
+            for k, v in model.state_dict().items()
+            if v.dtype.is_floating_point
+        }
+
+    @property
+    def decay(self):
+        return min(self.max_decay, (1 + self.step) / (10 + self.step))
+
+    @torch.no_grad()
+    def update(self, model):
+        d = self.decay
+        for k, v in model.state_dict().items():
+            if k in self.shadow:
+                self.shadow[k].mul_(d).add_(v.detach(), alpha=1.0 - d)
+        self.step += 1
