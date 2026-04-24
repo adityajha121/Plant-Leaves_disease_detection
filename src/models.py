@@ -48,3 +48,29 @@ class RRDBNet(nn.Module):
         self.conv_up1  = nn.Conv2d(num_feat, num_feat * 4, 3, 1, 1)
         self.conv_up2  = nn.Conv2d(num_feat, num_feat * 4, 3, 1, 1)
         self.pixel_shuffle = nn.PixelShuffle(2)
+        self.conv_hr   = nn.Conv2d(num_feat, num_feat, 3, 1, 1)
+        self.conv_last = nn.Conv2d(num_feat, 3, 3, 1, 1)
+        self.lrelu     = nn.LeakyReLU(0.2, inplace=True)
+        self._init_weights()
+
+    def _init_weights(self):
+        for m in self.modules():
+            if isinstance(m, nn.Conv2d):
+                nn.init.kaiming_normal_(
+                    m.weight, a=0.2, mode="fan_in", nonlinearity="leaky_relu"
+                )
+                m.weight.data.mul_(0.1)
+                if m.bias is not None:
+                    nn.init.zeros_(m.bias)
+
+    def forward(self, x):
+        # Bicubic global residual shortcut
+        bicubic = F.interpolate(
+            x, scale_factor=self.scale, mode="bicubic", align_corners=False
+        )
+        feat = self.conv_first(x)
+        feat = feat + self.conv_body(self.body(feat))
+        feat = self.lrelu(self.pixel_shuffle(self.conv_up1(feat)))
+        feat = self.lrelu(self.pixel_shuffle(self.conv_up2(feat)))
+        out = self.conv_last(self.lrelu(self.conv_hr(feat)))
+        return out + bicubic
