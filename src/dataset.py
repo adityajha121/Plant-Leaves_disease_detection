@@ -42,3 +42,25 @@ class PairedSRDataset(Dataset):
         hr = self.hr_imgs[idx].copy()
 
         if self.augment:
+            if random.random() < 0.5:
+                lr = lr[:, ::-1, :]
+                hr = hr[:, ::-1, :]
+            if random.random() < 0.5:
+                lr = lr[::-1, :, :]
+                hr = hr[::-1, :, :]
+            k = random.randint(0, 3)
+            if k > 0:
+                lr = np.rot90(lr, k=k, axes=(0, 1))
+                hr = np.rot90(hr, k=k, axes=(0, 1))
+            if random.random() < self.rgb_perm_prob:
+                perm = random.choice(RGB_PERMS)
+                lr = lr[:, :, perm]
+                hr = hr[:, :, perm]
+
+        lr = np.ascontiguousarray(lr)
+        hr = np.ascontiguousarray(hr)
+
+        # Normalize to [-1, 1]
+        lr_t = torch.from_numpy(lr).permute(2, 0, 1).float().div_(127.5).sub_(1.0)
+        hr_t = torch.from_numpy(hr).permute(2, 0, 1).float().div_(127.5).sub_(1.0)
+        return lr_t, hr_t
