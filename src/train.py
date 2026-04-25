@@ -74,3 +74,41 @@ def main():
 
     # Optimizer, loss, EMA
     optimizer = torch.optim.Adam(
+        model.parameters(), lr=args.lr_peak, betas=(0.9, 0.99)
+    )
+    loss_fn = CharbonnierLoss(eps=1e-3)
+    ema = EMA(model, max_decay=args.ema_decay)
+
+    # Training loop
+    model.train()
+    loader_iter = iter(train_loader)
+    t_start = time.time()
+    optimizer.zero_grad(set_to_none=True)
+    running_loss = 0.0
+    step = 0
+
+    while step < args.total_iters:
+        try:
+            lr_img, hr_img = next(loader_iter)
+        except StopIteration:
+            loader_iter = iter(train_loader)
+            lr_img, hr_img = next(loader_iter)
+
+        lr_img = lr_img.to(device, non_blocking=True)
+        hr_img = hr_img.to(device, non_blocking=True)
+
+        # BF16 mixed precision (Ampere or newer required)
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            sr = model(lr_img)
+            loss = loss_fn(sr, hr_img) / args.accum_steps
+        loss.backward()
+        running_loss += loss.item() * args.accum_steps
+
+        # Gradient accumulation
+        if (step + 1) % args.accum_steps == 0 or step == args.total_iters - 1:
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+            lr_now = cosine_lr(
+                step, args.total_iters, args.lr_peak, args.lr_min, args.warmup_iters
+            )
+            for pg in optimizer.param_groups:
+                pg["lr"] = lr_now
