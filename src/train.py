@@ -112,3 +112,42 @@ def main():
             )
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_now
+            optimizer.step()
+            optimizer.zero_grad(set_to_none=True)
+            ema.update(model)
+
+        step += 1
+
+        if step % args.log_every == 0:
+            elapsed = time.time() - t_start
+            eta = elapsed / step * (args.total_iters - step)
+            avg_loss = running_loss / args.log_every
+            running_loss = 0.0
+            lr_now = cosine_lr(
+                step, args.total_iters, args.lr_peak, args.lr_min, args.warmup_iters
+            )
+            print(
+                f"[step {step:>5d}/{args.total_iters}]  "
+                f"loss={avg_loss:.4f}  lr={lr_now:.2e}  "
+                f"ema_decay={ema.decay:.4f}  eta={eta / 60:.1f}m"
+            )
+
+    # Save final checkpoint with EMA shadow weights
+    os.makedirs(os.path.dirname(args.save_path) or ".", exist_ok=True)
+    torch.save({
+        "model_state": model.state_dict(),
+        "ema_shadow":  ema.shadow,
+        "num_feat":    args.num_feat,
+        "num_block":   args.num_block,
+        "num_grow_ch": args.num_grow_ch,
+        "seed":        args.seed,
+        "total_iters": args.total_iters,
+    }, args.save_path)
+
+    total_minutes = (time.time() - t_start) / 60
+    print(f"\nSaved checkpoint to {args.save_path}")
+    print(f"Total training time: {total_minutes:.1f}m")
+
+
+if __name__ == "__main__":
+    main()
