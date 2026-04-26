@@ -112,3 +112,61 @@ def generate_submission(models, test_files, test_lr_dir, output_csv, device,
                 sr_sum = sr if sr_sum is None else sr_sum + sr
             sr_avg = sr_sum / len(models)
 
+            # Denormalize [-1, 1] -> [0, 255] uint8
+            sr_uint8 = (
+                ((sr_avg + 1.0) * 127.5)
+                .clamp(0, 255).round().to(torch.uint8).cpu().numpy()
+            )
+
+            for j, name in enumerate(batch_names):
+                hwc = np.transpose(sr_uint8[j], (1, 2, 0))    # (H, W, C)
+                flat = hwc.flatten().astype(np.int32)
+                assert flat.shape == (49152,), flat.shape
+                assert 0 <= flat.min() and flat.max() <= 255
+                rows.append({
+                    "Id": name,
+                    "Pixels": " ".join(flat.astype(str).tolist()),
+                })
+
+            batch_imgs, batch_names = [], []
+
+            if (i + 1) % 100 == 0 or i == len(test_files) - 1:
+                print(f"  processed {i + 1}/{len(test_files)}")
+
+    df = pd.DataFrame(rows, columns=["Id", "Pixels"])
+    df.to_csv(output_csv, index=False)
+    print(f"\nWrote {output_csv}, rows={len(df)}")
+    return df
+
+
+def main():
+    args = parse_args()
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    torch.backends.cudnn.benchmark = True
+
+    # Load all models
+    print(f"Loading {len(args.checkpoints)} checkpoints")
+    models = []
+    for ckpt in args.checkpoints:
+        model, num_feat = load_generator(ckpt, device)
+        models.append(model)
+        print(f"  {os.path.basename(ckpt)}  num_feat={num_feat}")
+
+    # Get test file order from sample submission
+    sample_csv = os.path.join(args.data_dir, "sample_submission.csv")
+    test_files = pd.read_csv(sample_csv)["Id"].astype(str).tolist()
+    test_lr_dir = os.path.join(args.data_dir, "test_Low_Resolution")
+
+    print(f"\nGenerating submission for {len(test_files)} test images")
+    generate_submission(
+        models=models,
+        test_files=test_files,
+        test_lr_dir=test_lr_dir,
+        output_csv=args.output,
+        device=device,
+        batch_size=args.batch_size,
+    )
+
+
+if __name__ == "__main__":
+    main()
