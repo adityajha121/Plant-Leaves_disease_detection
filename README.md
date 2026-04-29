@@ -67,3 +67,72 @@ Starting point before ensemble: ~16.10 MAE (single standard-width RRDBNet seed)
 | K-fold cross-validation ensemble | No gain | Same architecture, same recipe: no diversity |
 | Pixel-wise median TTA (vs mean) | -0.07 MAE | Median quantization artifacts on clean predictions |
 | 48-way TTA (D4 x RGB permutations) | -0.07 MAE | Model not fully RGB-equivariant, extra variants add noise |
+| Warm-restart fine-tuning | -0.07 MAE | Val/LB drift — fine-tune overfits to val split |
+| NAFNet architecture (1.28M params) | Neutral | Too small and different to add real decorrelation |
+| SwinIR DF2K pretrained fine-tune | -0.18 MAE | DF2K natural images don't transfer to plant leaves |
+| Perceptual loss (VGG-19) | -0.3 MAE | Pulls outputs off the conditional-mean solution MAE rewards |
+
+### What actually moved the score
+
+| Change | MAE improvement |
+|---|---|
+| Iteration-based schedule (40k iters) + rotation + EMA warmup | -0.040 |
+| Multi-seed ensemble of 3 seeds (v2 recipe) | -0.010 |
+| Full-data training (no val split) for 2 additional seeds | -0.003 |
+| Adding 2 wider RRDB seeds (96 features) to ensemble | **-0.014** |
+| Adding a 3rd wider RRDB seed | -0.005 |
+| SWA soup (snapshot averaging of 3 wider seeds) | -0.004 |
+
+Wider architecture was the biggest single contributor. Same-architecture seed
+ensembling saturated around 15.92.
+
+## Results
+
+LR input (32×32) → SR output (128×128) → HR ground truth (128×128).
+
+![SR Comparison](assets/sr_comparison.png)
+
+## Project structure
+
+```
+.
+├── README.md
+├── requirements.txt
+├── LICENSE
+├── src/
+│   ├── models.py        # RRDBNet generator
+│   ├── dataset.py       # Paired SR dataset with augmentations
+│   ├── losses.py        # Charbonnier loss
+│   ├── utils.py         # EMA, LR schedule, seed helpers
+│   ├── train.py         # Training loop (single seed, full data)
+│   └── inference.py     # TTA + multi-checkpoint ensemble + submission CSV
+├── tests/
+│   ├── test_model_output_shape.py
+│   └── test_losses.py
+├── notebooks/
+│   └── kaggle_submission.ipynb   # cGAN version (competition compliance)
+└── assets/
+    ├── architecture.png
+    └── sr_comparison.png
+```
+
+## Usage
+
+### 1. Install
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Prepare data
+
+Expected directory layout:
+
+```
+data/
+├── train_Low_Resolution/    # 1,642 32x32 PNG images
+├── train_High_Resolution/   # 1,642 128x128 PNG images
+├── test_Low_Resolution/     # 495 32x32 PNG images
+└── sample_submission.csv
+```
+
