@@ -136,3 +136,73 @@ data/
 └── sample_submission.csv
 ```
 
+### 3. Train
+
+Train a single seed at standard width (64 features):
+
+```bash
+python src/train.py \
+    --data_dir data/ \
+    --save_path checkpoints/rrdb_s42.pt \
+    --seed 42 \
+    --num_feat 64 \
+    --total_iters 25000
+```
+
+Train a wider seed (96 features, ~2x params):
+
+```bash
+python src/train.py \
+    --data_dir data/ \
+    --save_path checkpoints/rrdb_wide_s200.pt \
+    --seed 200 \
+    --num_feat 96 \
+    --total_iters 25000
+```
+
+Training time on NVIDIA L40S: roughly 45-90 min per seed depending on width.
+
+### 4. Generate ensemble submission
+
+```bash
+python src/inference.py \
+    --data_dir data/ \
+    --checkpoints \
+        checkpoints/rrdb_s42.pt \
+        checkpoints/rrdb_s43.pt \
+        checkpoints/rrdb_s44.pt \
+        checkpoints/rrdb_wide_s200.pt \
+        checkpoints/rrdb_wide_s201.pt \
+        checkpoints/rrdb_wide_s202.pt \
+    --output submission.csv
+```
+
+`inference.py` auto-detects checkpoint width from the state dict.
+
+### 5. Run tests
+
+```bash
+pip install pytest
+pytest tests/ -v
+```
+
+## Hardware
+
+Trained on **Lightning.ai** (NVIDIA L40S, 48 GB VRAM). A standard-width seed takes
+about 45 minutes; a wider seed takes about 75 minutes. Full reproduction
+(8 checkpoints + inference) takes roughly 8-10 hours of compute.
+
+Lower-memory GPUs (T4, P100, L4) work but need smaller batch sizes. Training
+uses BF16 mixed precision, which requires Ampere (A100/A10) or newer. For older
+GPUs, switch to FP16 in `src/train.py`.
+
+## References
+
+- Wang et al., *ESRGAN: Enhanced Super-Resolution Generative Adversarial Networks*
+  (ECCV 2018) — RRDBNet architecture.
+- Lai et al., *Deep Laplacian Pyramid Networks for Fast and Accurate
+  Super-Resolution* (CVPR 2017) — Charbonnier loss.
+
+## License
+
+MIT
